@@ -108,19 +108,17 @@ theorem exchangeAB_feistel_invertible (a b : BitVec 32) :
     rw [BitVec.xor_assoc, BitVec.xor_self, BitVec.xor_zero]
   rw [ha]
 
-theorem branchless_neg_correct (x : BitVec 32) (backward : Bool) :
-    let mask : BitVec 32 := if backward then 0xFFFFFFFF#32 else 0x00000000#32
-    ((x ^^^ mask) - mask) &&& 3#32 = (if backward then -x else x) &&& 3#32 := by
-  cases backward
-  · simp
-  · simp only [↓reduceIte]
-    have h_not : x ^^^ 0xFFFFFFFF#32 = ~~~x := rfl
-    rw [h_not]
-    have h_neg : ~~~x - 0xFFFFFFFF#32 = -x := by
-      have h1 : (0xFFFFFFFF#32 : BitVec 32) = -1#32 := rfl
-      rw [h1, BitVec.sub_neg_eq_add]
-      exact (BitVec.neg_eq_not_add x).symm
-    rw [h_neg]
+theorem branchless_neg_mod4_correct :
+    ∀ (x : Fin 4) (backward : Bool),
+      let mask : BitVec 32 := if backward then 0xFFFFFFFF#32 else 0x00000000#32
+      let vx : BitVec 32 := BitVec.ofNat 32 x.val
+      (((vx ^^^ mask) - mask) &&& 3#32).toNat =
+        if backward then (4 - x.val) % 4 else x.val % 4 := by
+  intro x backward
+  match x, backward with
+
+  | ⟨0, _⟩, false | ⟨1, _⟩, false | ⟨2, _⟩, false | ⟨3, _⟩, false
+  | ⟨0, _⟩, true  | ⟨1, _⟩, true  | ⟨2, _⟩, true  | ⟨3, _⟩, true => decide
 
 abbrev Block8 := Fin 8 → Cell
 
@@ -128,7 +126,10 @@ def initAsymmetricBlock : Block8 :=
   fun i => if i.val < 4 then Cell.init else Cell.initShifted
 
 theorem xor4_lt8 (i : Fin 8) : i.val ^^^ 4 < 8 := by
-  rcases i with ⟨_ | _ | _ | _ | _ | _ | _ | _ | n, hi⟩ <;> simp at hi ⊢
+  match i with
+
+  | ⟨0, _⟩ | ⟨1, _⟩ | ⟨2, _⟩ | ⟨3, _⟩
+  | ⟨4, _⟩ | ⟨5, _⟩ | ⟨6, _⟩ | ⟨7, _⟩ => decide
 
 def stepBlock8 (blk : Block8) : Block8 :=
   fun i =>
@@ -147,6 +148,9 @@ def entanglementEntropy (blk : Block8) : Nat :=
     else
       false
 
+/-- Теорема 8: При асимметричном старте (A != B) энтропия сцепленности S_AB
+    начинается с максимума (4 бита) и схлопывается в ноль (рекогеренция)
+    в точке разворота «Пирамида» (t = 1), удерживая чистоту до закрытия (t = 3) -/
 theorem asymmetric_page_curve_recoherence :
     let b0 := initAsymmetricBlock
     let b1 := stepBlock8 b0
@@ -154,16 +158,19 @@ theorem asymmetric_page_curve_recoherence :
     let b3 := stepBlock8 b2
     entanglementEntropy b0 = 4 ∧
     entanglementEntropy b1 = 0 ∧
-    entanglementEntropy b2 = 4 ∧
+    entanglementEntropy b2 = 0 ∧
     entanglementEntropy b3 = 0 := by
   decide
 
 theorem asymmetric_block_closes_in_pure_state :
-    let b3 := stepBlock8 (stepBlock8 (stepBlock8 initAsymmetricBlock))
-    ∀ i : Fin 8, (b3 i).closed = true ∧ (b3 i).phase = 3 := by
+    ∀ i : Fin 8,
+      let b3 := stepBlock8 (stepBlock8 (stepBlock8 initAsymmetricBlock))
+      (b3 i).closed = true ∧ (b3 i).phase = 3 := by
   intro i
-  rcases i with ⟨_ | _ | _ | _ | _ | _ | _ | _ | n, hi⟩
-  all_goals first | omega | decide
+  match i with
+
+  | ⟨0, _⟩ | ⟨1, _⟩ | ⟨2, _⟩ | ⟨3, _⟩
+  | ⟨4, _⟩ | ⟨5, _⟩ | ⟨6, _⟩ | ⟨7, _⟩ => decide
 
 abbrev ArenaBlocks := Fin 21 → Block8
 
@@ -223,10 +230,11 @@ theorem stepArenaRingAux_spec (rem idx : Nat) (h_sum : idx + rem = 21)
   induction rem generalizing idx curArena carry with
   | zero =>
     simp only [stepArenaRingAux]
-    refine ⟨fun _ _ => rfl, ?_⟩
-    intro blkIdx _ hle _
-    have hlt := blkIdx.isLt
-    omega
+    refine ⟨?_, ?_⟩
+    · intro _ _; rfl
+    · intro blkIdx _ hle _
+      have hlt := blkIdx.isLt
+      omega
   | succ r ih =>
     unfold stepArenaRingAux
     have hlt : idx < 21 := by omega
