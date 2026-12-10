@@ -95,56 +95,59 @@ void diffuse_cube_and_sync_gate_avx2(QuadrantArena128 *arena) {
         __m256i v_flip = _mm256_permutevar8x32_epi32(v_edge, v_rev);
         __m256i v_mod  = _mm256_and_si256(v_flip, v_one);
         __m256i v_cur  = _mm256_loadu_si256((const __m256i *)&p_dst[dst_pos]);
-_mm256_storeu_si256((__m256i *)&p_dst[dst_pos], _mm256_xor_si256(v_cur, v_mod));
+        _mm256_storeu_si256((__m256i *)&p_dst[dst_pos], _mm256_xor_si256(v_cur, v_mod));
+    }
+    p_dst[0]   ^= (p_src[124] & 1u);
+    p_dst[125] ^= global_parity;
+
+    for (uint32_t b = 0; b < 16; ++b) {
+        __m256i vp = _mm256_load_si256((const __m256i *)&p_dst[b * 8]);
+        _mm256_store_si256((__m256i *)arena->blocks[b].phase, vp);
+    }
 }
-p_dst[0] ^= (p_src[124] & 1u);
-p_dst[125] ^= global_parity;
-for (uint32_t b = 0; b < 16; ++b) {
-__m256i vp = _mm256_load_si256((const __m256i *)&p_dst[b * 8]);
-_mm256_store_si256((__m256i *)arena->blocks[b].phase, vp);
-}
-}
+
 uint32_t step_quadrant_avx2(QuadrantArena128 *arena, uint32_t *total_closed_out) {
-diffuse_cube_and_sync_gate_avx2(arena);
-uint32_t total_entropy = 0u;
-uint32_t total_closed  = 0u;
-for (uint32_t b = 0; b < 16; ++b) {
-uint32_t closed_mask = 0u;
-uint32_t block_entropy = 0u;
-asm volatile (
-"call step_cell_avx2"
-: "=a" (closed_mask), "=d" (block_entropy)
-: "D" (&arena->blocks[b])
-: "rcx", "ymm0", "ymm1", "ymm2", "ymm3", "ymm4", "ymm5",
-"ymm6", "ymm7", "ymm8", "ymm9", "ymm10", "ymm11",
-"ymm12", "ymm13", "ymm14", "ymm15", "memory"
-);
-total_entropy += block_entropy;
-total_closed  += (uint32_t)__builtin_popcount(closed_mask);
+    diffuse_cube_and_sync_gate_avx2(arena);
+    uint32_t total_entropy = 0u;
+    uint32_t total_closed  = 0u;
+    for (uint32_t b = 0; b < 16; ++b) {
+        uint32_t closed_mask = 0u;
+        uint32_t block_entropy = 0u;
+        __asm__ volatile (
+            "call step_cell_avx2"
+            : "=a" (closed_mask), "=d" (block_entropy)
+            : "D" (&arena->blocks[b])
+            : "rcx", "ymm0", "ymm1", "ymm2", "ymm3", "ymm4", "ymm5",
+              "ymm6", "ymm7", "ymm8", "ymm9", "ymm10", "ymm11",
+              "ymm12", "ymm13", "ymm14", "ymm15", "memory"
+        );
+        total_entropy += block_entropy;
+        total_closed  += (uint32_t)__builtin_popcount(closed_mask);
+    }
+    if (total_closed_out) {
+        *total_closed_out = (total_closed >= 2u) ? (total_closed - 2u) : 0u;
+    }
+    return total_entropy;
 }
-if (total_closed_out) {
-*total_closed_out = (total_closed >= 2u) ? (total_closed - 2u) : 0u;
-}
-return total_entropy;
-}
+
 int main(void) {
-QuadrantArena128 *arena = NULL;
-if (posix_memalign((void **)&arena, 32, sizeof(QuadrantArena128)) != 0 || !arena) {
-return 1;
-}
-const uint32_t z4_orbit[4] = {1u, 0u, 2u, 3u};
-for (uint32_t q = 0; q < 4; ++q) {
-init_quadrant_125_plus_1(arena, z4_orbit[q]);
-printf("=== Quadrant %u (Z_4 phase = %u, 125 + 1 = 126 nodes) ===\n", q, z4_orbit[q]);
-for (uint32_t tick = 0; tick < 3; ++tick) {
-uint32_t closed_active = 0u;
-uint32_t s_ab = step_quadrant_avx2(arena, &closed_active);
-uint32_t center_phase = arena->blocks[62 >> 3].phase[62 & 7u];
-uint32_t gate_phase   = arena->blocks[15].phase[5];
-printf("  Tick %u: S_AB = %2u | center(62) = %u | gate(!i,125) = %u | closed = %u/126\n",
-tick + 1, s_ab, center_phase, gate_phase, closed_active);
-}
-}
-free(arena);
-return 0;
+    QuadrantArena128 *arena = NULL;
+    if (posix_memalign((void **)&arena, 32, sizeof(QuadrantArena128)) != 0 || !arena) {
+        return 1;
+    }
+    const uint32_t z4_orbit[4] = {1u, 0u, 2u, 3u};
+    for (uint32_t q = 0; q < 4; ++q) {
+        init_quadrant_125_plus_1(arena, z4_orbit[q]);
+        printf("=== Quadrant %u (Z_4 phase = %u, 125 + 1 = 126 nodes) ===\n", q, z4_orbit[q]);
+        for (uint32_t tick = 0; tick < 3; ++tick) {
+            uint32_t closed_active = 0u;
+            uint32_t s_ab = step_quadrant_avx2(arena, &closed_active);
+            uint32_t center_phase = arena->blocks[62 >> 3].phase[62 & 7u];
+            uint32_t gate_phase   = arena->blocks[15].phase[5];
+            printf("  Tick %u: S_AB = %2u | center(62) = %u | gate(!i,125) = %u | closed = %u/126\n",
+                   tick + 1, s_ab, center_phase, gate_phase, closed_active);
+        }
+    }
+    free(arena);
+    return 0;
 }

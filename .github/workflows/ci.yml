@@ -1,0 +1,46 @@
+name: Build, AVX2 Benchmarks & Lean 4 Verification
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+
+jobs:
+  lean4-verification:
+    name: Formal Verification (Lean 4)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install elan & Lean 4 toolchain
+        run: |
+          curl https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -sSf | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> $GITHUB_PATH
+
+      - name: Verify proofs (0 sorry check)
+        run: |
+          ! grep -rn "sorry" proofs/
+          lake build
+
+  avx2-build-and-bench:
+    name: x86-64 AVX2 Build & Page Curve Test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install NASM & GCC
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y nasm gcc python3
+
+      - name: Compile ASM and C targets
+        run: |
+          make all
+
+      - name: Run Quadrant (125+1) & M504 Ring Benchmark
+        run: |
+          ./build/m504_quadrant
+          python3 sim/bench_m504.py
