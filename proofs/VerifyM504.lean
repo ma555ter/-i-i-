@@ -246,7 +246,7 @@ theorem stepArenaRingAux_spec (rem idx : Nat) (h_sum : idx + rem = 21)
         rw [h_rec.1 blkIdx (by omega)]
         simp only [hb_eq, beq_self_eq_true, ↓reduceIte]
         have ⟨ht_inj, hc_inj⟩ := injectCarry_preserves_turns (curArena ⟨idx, hlt⟩) carry j
-        rw [← hb_eq] at hc_inj ht_inj
+        rw [hb_eq] at hc_inj ht_inj h_open
         have h_step := stepBlock8_turns_decrement (injectCarry (curArena ⟨idx, hlt⟩) carry) j (hc_inj.trans h_open)
         rw [ht_inj] at h_step
         exact h_step
