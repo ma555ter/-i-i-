@@ -118,7 +118,7 @@ theorem branchless_neg_mod4_correct :
   match x, backward with
 
   | ⟨0, _⟩, false | ⟨1, _⟩, false | ⟨2, _⟩, false | ⟨3, _⟩, false
-  | ⟨0, _⟩, true  | ⟨1, _⟩, true  | ⟨2, _⟩, true  | ⟨3, _⟩, true => decide
+  | ⟨0, _⟩, true  | ⟨1, _⟩, true  | ⟨2, _⟩, true  | ⟨3, _⟩, true => simp only; decide
 
 abbrev Block8 := Fin 8 → Cell
 
@@ -129,7 +129,7 @@ theorem xor4_lt8 (i : Fin 8) : i.val ^^^ 4 < 8 := by
   match i with
 
   | ⟨0, _⟩ | ⟨1, _⟩ | ⟨2, _⟩ | ⟨3, _⟩
-  | ⟨4, _⟩ | ⟨5, _⟩ | ⟨6, _⟩ | ⟨7, _⟩ => decide
+  | ⟨4, _⟩ | ⟨5, _⟩ | ⟨6, _⟩ | ⟨7, _⟩ => simp only; decide
 
 def stepBlock8 (blk : Block8) : Block8 :=
   fun i =>
@@ -170,7 +170,7 @@ theorem asymmetric_block_closes_in_pure_state :
   match i with
 
   | ⟨0, _⟩ | ⟨1, _⟩ | ⟨2, _⟩ | ⟨3, _⟩
-  | ⟨4, _⟩ | ⟨5, _⟩ | ⟨6, _⟩ | ⟨7, _⟩ => decide
+  | ⟨4, _⟩ | ⟨5, _⟩ | ⟨6, _⟩ | ⟨7, _⟩ => simp only; decide
 
 abbrev ArenaBlocks := Fin 21 → Block8
 
@@ -231,7 +231,7 @@ theorem stepArenaRingAux_spec (rem idx : Nat) (h_sum : idx + rem = 21)
   | zero =>
     simp only [stepArenaRingAux]
     refine ⟨?_, ?_⟩
-    · intro _ _; rfl
+    · trivial
     · intro blkIdx _ hle _
       have hlt := blkIdx.isLt
       omega
@@ -239,7 +239,8 @@ theorem stepArenaRingAux_spec (rem idx : Nat) (h_sum : idx + rem = 21)
     unfold stepArenaRingAux
     have hlt : idx < 21 := by omega
     simp only [hlt, ↓reduceDIte]
-    have h_rec := ih (idx + 1) (by omega)
+    have h_next_sum : (idx + 1) + r = 21 := by omega
+    have h_rec := ih (idx + 1) h_next_sum
       (fun k => if k == ⟨idx, hlt⟩ then stepBlock8 (injectCarry (curArena ⟨idx, hlt⟩) carry) else curArena k)
       ((stepBlock8 (injectCarry (curArena ⟨idx, hlt⟩) carry) ⟨7, by decide⟩).phase % 2)
     refine ⟨?_, ?_⟩
