@@ -192,102 +192,81 @@ theorem injectCarry_preserves_turns (blk : Block8) (carry : Nat) (j : Fin 8) :
   dsimp [injectCarry]
   split <;> exact ⟨rfl, rfl⟩
 
-def stepArenaRingLoop (idx : Nat) (h : idx ≤ 21) (curArena : ArenaBlocks) (carry : Nat) :
+def stepArenaRingAux (rem : Nat) (idx : Nat) (curArena : ArenaBlocks) (carry : Nat) :
     ArenaBlocks × Nat :=
-  if hlt : idx < 21 then
-    let bIdx : Fin 21 := ⟨idx, hlt⟩
-    let blk := curArena bIdx
-    let blkInjected := injectCarry blk carry
-    let blkNext := stepBlock8 blkInjected
-    let lane7 : Fin 8 := ⟨7, by decide⟩
-    let nextCarry := (blkNext lane7).phase % 2
-    let nextArena : ArenaBlocks := fun k => if k == bIdx then blkNext else curArena k
-    stepArenaRingLoop (idx + 1) (by omega) nextArena nextCarry
-  else
-    (curArena, carry)
-termination_by 21 - idx
+  match rem with
+  | 0 => (curArena, carry)
+  | r + 1 =>
+    if hlt : idx < 21 then
+      let bIdx : Fin 21 := ⟨idx, hlt⟩
+      let blkInjected := injectCarry (curArena bIdx) carry
+      let blkNext := stepBlock8 blkInjected
+      let lane7 : Fin 8 := ⟨7, by decide⟩
+      let nextCarry := (blkNext lane7).phase % 2
+      let nextArena : ArenaBlocks := fun k => if k == bIdx then blkNext else curArena k
+      stepArenaRingAux r (idx + 1) nextArena nextCarry
+    else
+      (curArena, carry)
 
 def stepArenaRing (arena : ArenaBlocks) (carryIn : Nat) : ArenaBlocks × Nat :=
-  stepArenaRingLoop 0 (by omega) arena carryIn
+  stepArenaRingAux 21 0 arena carryIn
 
-theorem stepArenaRingLoop_spec (idx : Nat) (h : idx ≤ 21) (curArena : ArenaBlocks) (carry : Nat) :
-    let res := (stepArenaRingLoop idx h curArena carry).1
-    (∀ b : Fin 21, b.val < idx → res b = curArena b) ∧
-    (∀ (b : Fin 21) (j : Fin 8), idx ≤ b.val → (curArena b j).closed = false →
-      (res b j).turns_to_close = (curArena b j).turns_to_close - 1 ∧
-      (res b j).closed = ((curArena b j).turns_to_close - 1 == 0)) := by
-  induction idx generalizing curArena carry with
+theorem stepArenaRingAux_spec (rem idx : Nat) (h_sum : idx + rem = 21)
+    (curArena : ArenaBlocks) (carry : Nat) :
+    let res := (stepArenaRingAux rem idx curArena carry).1
+    (∀ blkIdx : Fin 21, blkIdx.val < idx → res blkIdx = curArena blkIdx) ∧
+    (∀ (blkIdx : Fin 21) (j : Fin 8), idx ≤ blkIdx.val → (curArena blkIdx j).closed = false →
+      (res blkIdx j).turns_to_close = (curArena blkIdx j).turns_to_close - 1 ∧
+      (res blkIdx j).closed = ((curArena blkIdx j).turns_to_close - 1 == 0)) := by
+  induction rem generalizing idx curArena carry with
   | zero =>
-    unfold stepArenaRingLoop
-    simp only [Nat.zero_lt_succ, ↓reduceDIte]
-    let bIdx : Fin 21 := ⟨0, by decide⟩
+    simp only [stepArenaRingAux]
+    refine ⟨fun _ _ => rfl, ?_⟩
+    intro blkIdx _ hle _
+    have hlt := blkIdx.isLt
+    omega
+  | succ r ih =>
+    unfold stepArenaRingAux
+    have hlt : idx < 21 := by omega
+    simp only [hlt, ↓reduceDIte]
+    let bIdx : Fin 21 := ⟨idx, hlt⟩
     let blkInjected := injectCarry (curArena bIdx) carry
     let blkNext := stepBlock8 blkInjected
     let nextArena : ArenaBlocks := fun k => if k == bIdx then blkNext else curArena k
-    have ih := stepArenaRingLoop_spec 1 (by omega) nextArena ((blkNext ⟨7, by decide⟩).phase % 2)
+    have h_rec := ih (idx + 1) (by omega) nextArena ((blkNext ⟨7, by decide⟩).phase % 2)
     refine ⟨?_, ?_⟩
-    · intro b hb; omega
-    · intro b j _ h_open
-      by_cases hb0 : b.val = 0
-      · have hb_eq : b = bIdx := Fin.ext hb0
-        rw [ih.1 b (by omega)]
+    · intro blkIdx hb
+      rw [h_rec.1 blkIdx (by omega)]
+      have h_ne : (blkIdx == bIdx) = false :=
+        beq_eq_false_iff_ne.mpr (fun heq => by have := congrArg Fin.val heq; omega)
+      simp [nextArena, h_ne]
+    · intro blkIdx j hle h_open
+      by_cases h_eq : blkIdx.val = idx
+      · have hb_eq : blkIdx = bIdx := Fin.ext h_eq
+        rw [h_rec.1 blkIdx (by omega)]
         simp only [nextArena, hb_eq, beq_self_eq_true, ↓reduceIte]
         have ⟨ht_inj, hc_inj⟩ := injectCarry_preserves_turns (curArena bIdx) carry j
         rw [← hb_eq] at hc_inj ht_inj
         have h_step := stepBlock8_turns_decrement blkInjected j (hc_inj.trans h_open)
         rw [ht_inj] at h_step
         exact h_step
-      · have h_gt : 1 ≤ b.val := by omega
-        have h_ne : (b == bIdx) = false := beq_eq_false_iff_ne.mpr (fun heq => hb0 (congrArg Fin.val heq))
-        have h_next_open : (nextArena b j).closed = false := by
+      · have h_gt : idx + 1 ≤ blkIdx.val := by omega
+        have h_ne : (blkIdx == bIdx) = false :=
+          beq_eq_false_iff_ne.mpr (fun heq => h_eq (congrArg Fin.val heq))
+        have h_next_open : (nextArena blkIdx j).closed = false := by
           simp [nextArena, h_ne, h_open]
-        have h_ih2 := ih.2 b j h_gt h_next_open
+        have h_ih2 := h_rec.2 blkIdx j h_gt h_next_open
         simp only [nextArena, h_ne, Bool.false_eq_true, ↓reduceIte] at h_ih2
         exact h_ih2
-  | succ k _ =>
-    unfold stepArenaRingLoop
-    split
-    · next hlt =>
-      let bIdx : Fin 21 := ⟨k + 1, hlt⟩
-      let blkInjected := injectCarry (curArena bIdx) carry
-      let blkNext := stepBlock8 blkInjected
-      let nextArena : ArenaBlocks := fun k' => if k' == bIdx then blkNext else curArena k'
-      have ih := stepArenaRingLoop_spec (k + 2) (by omega) nextArena ((blkNext ⟨7, by decide⟩).phase % 2)
-      refine ⟨?_, ?_⟩
-      · intro b hb
-        rw [ih.1 b hb]
-        have h_ne : (b == bIdx) = false := beq_eq_false_iff_ne.mpr (fun heq => by have := congrArg Fin.val heq; omega)
-        simp [nextArena, h_ne]
-      · intro b j hle h_open
-        by_cases hbk : b.val = k + 1
-        · have hb_eq : b = bIdx := Fin.ext hbk
-          rw [ih.1 b (by omega)]
-          simp only [nextArena, hb_eq, beq_self_eq_true, ↓reduceIte]
-          have ⟨ht_inj, hc_inj⟩ := injectCarry_preserves_turns (curArena bIdx) carry j
-          rw [← hb_eq] at hc_inj ht_inj
-          have h_step := stepBlock8_turns_decrement blkInjected j (hc_inj.trans h_open)
-          rw [ht_inj] at h_step
-          exact h_step
-        · have h_gt : k + 2 ≤ b.val := by omega
-          have h_ne : (b == bIdx) = false := beq_eq_false_iff_ne.mpr (fun heq => hbk (congrArg Fin.val heq))
-          have h_next_open : (nextArena b j).closed = false := by
-            simp [nextArena, h_ne, h_open]
-          have h_ih2 := ih.2 b j h_gt h_next_open
-          simp only [nextArena, h_ne, Bool.false_eq_true, ↓reduceIte] at h_ih2
-          exact h_ih2
-    · refine ⟨?_, ?_⟩
-      · intro b _; rfl
-      · intro b _ hle _; omega
-termination_by 21 - idx
 
 theorem stepArenaRing_all_decrement (arena : ArenaBlocks) (carryIn : Nat)
-    (h_open : ∀ (b : Fin 21) (j : Fin 8), (arena b j).closed = false) :
+    (h_open : ∀ (blkIdx : Fin 21) (j : Fin 8), (arena blkIdx j).closed = false) :
     let res := (stepArenaRing arena carryIn).1
-    ∀ (b : Fin 21) (j : Fin 8),
-      (res b j).turns_to_close = (arena b j).turns_to_close - 1 ∧
-      (res b j).closed = ((arena b j).turns_to_close - 1 == 0) := by
-  intro b j
-  exact (stepArenaRingLoop_spec 0 (by omega) arena carryIn).2 b j (by omega) (h_open b j)
+    ∀ (blkIdx : Fin 21) (j : Fin 8),
+      (res blkIdx j).turns_to_close = (arena blkIdx j).turns_to_close - 1 ∧
+      (res blkIdx j).closed = ((arena blkIdx j).turns_to_close - 1 == 0) := by
+  intro blkIdx j
+  exact (stepArenaRingAux_spec 21 0 rfl arena carryIn).2 blkIdx j (by omega) (h_open blkIdx j)
 
 def runMacrocycleM504 (arena0 : ArenaBlocks) : ArenaBlocks :=
   let b20 : Fin 21 := ⟨20, by decide⟩
@@ -299,41 +278,46 @@ def runMacrocycleM504 (arena0 : ArenaBlocks) : ArenaBlocks :=
   arena3
 
 theorem macrocycle_ring_closure_invariant (arena0 : ArenaBlocks)
-    (h_init : ∀ (b : Fin 21) (j : Fin 8), (arena0 b j).turns_to_close = 3 ∧ (arena0 b j).closed = false) :
+    (h_init : ∀ (blkIdx : Fin 21) (j : Fin 8),
+      (arena0 blkIdx j).turns_to_close = 3 ∧ (arena0 blkIdx j).closed = false) :
     let arena3 := runMacrocycleM504 arena0
-    ∀ (b : Fin 21) (j : Fin 8), (arena3 b j).closed = true ∧ (arena3 b j).turns_to_close = 0 := by
-  intro b j
+    ∀ (blkIdx : Fin 21) (j : Fin 8),
+      (arena3 blkIdx j).closed = true ∧ (arena3 blkIdx j).turns_to_close = 0 := by
+  intro blkIdx j
   dsimp [runMacrocycleM504]
-  set b20 : Fin 21 := ⟨20, by decide⟩
-  set lane7 : Fin 8 := ⟨7, by decide⟩
-  set c0 := (arena0 b20 lane7).phase % 2
+  let b20 : Fin 21 := ⟨20, by decide⟩
+  let lane7 : Fin 8 := ⟨7, by decide⟩
+  let c0 := (arena0 b20 lane7).phase % 2
 
-  have h_open0 : ∀ (b : Fin 21) (j : Fin 8), (arena0 b j).closed = false := fun b j => (h_init b j).2
+  have h_open0 : ∀ (b : Fin 21) (l : Fin 8), (arena0 b l).closed = false :=
+    fun b l => (h_init b l).2
   have h_step1 := stepArenaRing_all_decrement arena0 c0 h_open0
-  set arena1 := (stepArenaRing arena0 c0).1
-  set c1 := (stepArenaRing arena0 c0).2
-  have h_state1 : ∀ (b : Fin 21) (j : Fin 8),
-      (arena1 b j).turns_to_close = 2 ∧ (arena1 b j).closed = false := by
-    intro b' j'
-    have ⟨ht, hc⟩ := h_step1 b' j'
-    rw [(h_init b' j').1] at ht hc
+  let arena1 := (stepArenaRing arena0 c0).1
+  let c1 := (stepArenaRing arena0 c0).2
+  have h_state1 : ∀ (b : Fin 21) (l : Fin 8),
+      (arena1 b l).turns_to_close = 2 ∧ (arena1 b l).closed = false := by
+    intro b l
+    have ⟨ht, hc⟩ := h_step1 b l
+    rw [(h_init b l).1] at ht hc
     exact ⟨ht, by simp at hc; exact hc⟩
 
-  have h_open1 : ∀ (b : Fin 21) (j : Fin 8), (arena1 b j).closed = false := fun b' j' => (h_state1 b' j').2
+  have h_open1 : ∀ (b : Fin 21) (l : Fin 8), (arena1 b l).closed = false :=
+    fun b l => (h_state1 b l).2
   have h_step2 := stepArenaRing_all_decrement arena1 c1 h_open1
-  set arena2 := (stepArenaRing arena1 c1).1
-  set c2 := (stepArenaRing arena1 c1).2
-  have h_state2 : ∀ (b : Fin 21) (j : Fin 8),
-      (arena2 b j).turns_to_close = 1 ∧ (arena2 b j).closed = false := by
-    intro b' j'
-    have ⟨ht, hc⟩ := h_step2 b' j'
-    rw [(h_state1 b' j').1] at ht hc
+  let arena2 := (stepArenaRing arena1 c1).1
+  let c2 := (stepArenaRing arena1 c1).2
+  have h_state2 : ∀ (b : Fin 21) (l : Fin 8),
+      (arena2 b l).turns_to_close = 1 ∧ (arena2 b l).closed = false := by
+    intro b l
+    have ⟨ht, hc⟩ := h_step2 b l
+    rw [(h_state1 b l).1] at ht hc
     exact ⟨ht, by simp at hc; exact hc⟩
 
-  have h_open2 : ∀ (b : Fin 21) (j : Fin 8), (arena2 b j).closed = false := fun b' j' => (h_state2 b' j').2
+  have h_open2 : ∀ (b : Fin 21) (l : Fin 8), (arena2 b l).closed = false :=
+    fun b l => (h_state2 b l).2
   have h_step3 := stepArenaRing_all_decrement arena2 c2 h_open2
-  have ⟨ht3, hc3⟩ := h_step3 b j
-  rw [(h_state2 b j).1] at ht3 hc3
+  have ⟨ht3, hc3⟩ := h_step3 blkIdx j
+  rw [(h_state2 blkIdx j).1] at ht3 hc3
   exact ⟨by simp at hc3; exact hc3, ht3⟩
 
 theorem m504_decomposition_identity :
@@ -382,7 +366,7 @@ theorem center_node_invariant :
   refine ⟨by decide, ?_⟩
   intro p
   rcases p with ⟨⟨c, hc⟩, ⟨h, hh⟩, ⟨G, hG⟩⟩
-  simp [Coord5x5x5.reflect, Coord5x5x5.center]
+  simp only [Coord5x5x5.reflect, Coord5x5x5.center, Coord5x5x5.mk.injEq, Fin.mk.injEq]
   omega
 
 end ThreeMonkeysGch
