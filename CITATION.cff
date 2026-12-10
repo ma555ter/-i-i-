@@ -1,0 +1,32 @@
+cff-version: 1.2.0
+message: "If you use this software, formal verification proofs, or theoretical framework in your research, please cite it using the metadata below."
+title: "見ざる!i 聞かざる!i 言わざる (Mizaru !i Kikazaru !i Iwazaru): Closed (c, h, G) Discrete Automaton, Page Curve Recoherence, and Macrocycle M_504 in x86-64 AVX2 and Lean 4"
+version: 1.0.0
+date-released: 2026-12-10
+authors:
+  - family-names: "Loginov"
+    given-names: "Sergey"
+    alias: "ma555ter"
+    orcid: "https://orcid.org"
+    affiliation: "Euler Kernel Group"
+repository-code: "https://github.com"
+url: "https://Euler-Kernel.com"
+license: MIT
+keywords:
+  - "quantum gravity"
+  - "Bronstein cGh cube"
+  - "Page curve"
+  - "entanglement entropy"
+  - "macrocycle M504"
+  - "x86-64 AVX2 assembly"
+  - "Lean 4 formal verification"
+  - "Klein bottle 5x5x5"
+  - "discrete automaton"
+abstract: >-
+  A closed, observer-free discrete automaton implemented in pure x86-64 AVX2 assembly
+  and formally verified in zero-dependency Lean 4. The framework maps the three fundamental
+  physical constants (c, h, G) of the Bronstein cube to internal structural invariants
+  (Mizaru, Kikazaru, Iwazaru) connected via the non-binary operator !i (Staccato !¡ Legato).
+  It demonstrates unitary Page curve recoherence across a closed 168-cell ring and establishes
+  the algebraic equivalence M_504 = 3 * 168 = 4 * (5^3 + 1), unifying Fano-plane symmetries
+  with a 5x5x5 Klein-bottle volumetric lattice and a singular synchronization gate.
