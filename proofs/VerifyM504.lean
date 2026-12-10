@@ -213,11 +213,13 @@ def stepArenaRing (arena : ArenaBlocks) (carryIn : Nat) : ArenaBlocks × Nat :=
 
 theorem stepArenaRingAux_spec (rem idx : Nat) (h_sum : idx + rem = 21)
     (curArena : ArenaBlocks) (carry : Nat) :
-    let res := (stepArenaRingAux rem idx curArena carry).1
-    (∀ blkIdx : Fin 21, blkIdx.val < idx → res blkIdx = curArena blkIdx) ∧
+    (∀ blkIdx : Fin 21, blkIdx.val < idx →
+      (stepArenaRingAux rem idx curArena carry).1 blkIdx = curArena blkIdx) ∧
     (∀ (blkIdx : Fin 21) (j : Fin 8), idx ≤ blkIdx.val → (curArena blkIdx j).closed = false →
-      (res blkIdx j).turns_to_close = (curArena blkIdx j).turns_to_close - 1 ∧
-      (res blkIdx j).closed = ((curArena blkIdx j).turns_to_close - 1 == 0)) := by
+      ((stepArenaRingAux rem idx curArena carry).1 blkIdx j).turns_to_close =
+        (curArena blkIdx j).turns_to_close - 1 ∧
+      ((stepArenaRingAux rem idx curArena carry).1 blkIdx j).closed =
+        ((curArena blkIdx j).turns_to_close - 1 == 0)) := by
   induction rem generalizing idx curArena carry with
   | zero =>
     simp only [stepArenaRingAux]
@@ -251,21 +253,20 @@ theorem stepArenaRingAux_spec (rem idx : Nat) (h_sum : idx + rem = 21)
         rw [ht_inj] at h_step
         exact h_step
       · have h_gt : idx + 1 ≤ blkIdx.val := by omega
-        have h_ne : (blkIdx == bIdx) = false :=
-          beq_eq_false_iff_ne.mpr (fun heq => h_eq (congrArg Fin.val heq))
+        have h_val_ne : blkIdx ≠ bIdx := fun heq => h_eq (congrArg Fin.val heq)
         have h_next_open : (nextArena blkIdx j).closed = false := by
-          simp [nextArena, h_ne, h_open]
+          simp [nextArena, h_val_ne, h_open]
         have h_ih2 := h_rec.2 blkIdx j h_gt h_next_open
-        simp only [nextArena, h_ne, Bool.false_eq_true, ↓reduceIte] at h_ih2
+        simp only [nextArena, beq_iff_eq, h_val_ne, ↓reduceIte] at h_ih2
         exact h_ih2
 
 theorem stepArenaRing_all_decrement (arena : ArenaBlocks) (carryIn : Nat)
-    (h_open : ∀ (blkIdx : Fin 21) (j : Fin 8), (arena blkIdx j).closed = false) :
-    let res := (stepArenaRing arena carryIn).1
-    ∀ (blkIdx : Fin 21) (j : Fin 8),
-      (res blkIdx j).turns_to_close = (arena blkIdx j).turns_to_close - 1 ∧
-      (res blkIdx j).closed = ((arena blkIdx j).turns_to_close - 1 == 0) := by
-  intro blkIdx j
+    (h_open : ∀ (blkIdx : Fin 21) (j : Fin 8), (arena blkIdx j).closed = false)
+    (blkIdx : Fin 21) (j : Fin 8) :
+    ((stepArenaRing arena carryIn).1 blkIdx j).turns_to_close =
+      (arena blkIdx j).turns_to_close - 1 ∧
+    ((stepArenaRing arena carryIn).1 blkIdx j).closed =
+      ((arena blkIdx j).turns_to_close - 1 == 0) := by
   exact (stepArenaRingAux_spec 21 0 rfl arena carryIn).2 blkIdx j (by omega) (h_open blkIdx j)
 
 def runMacrocycleM504 (arena0 : ArenaBlocks) : ArenaBlocks :=
@@ -279,12 +280,11 @@ def runMacrocycleM504 (arena0 : ArenaBlocks) : ArenaBlocks :=
 
 theorem macrocycle_ring_closure_invariant (arena0 : ArenaBlocks)
     (h_init : ∀ (blkIdx : Fin 21) (j : Fin 8),
-      (arena0 blkIdx j).turns_to_close = 3 ∧ (arena0 blkIdx j).closed = false) :
-    let arena3 := runMacrocycleM504 arena0
-    ∀ (blkIdx : Fin 21) (j : Fin 8),
-      (arena3 blkIdx j).closed = true ∧ (arena3 blkIdx j).turns_to_close = 0 := by
-  intro blkIdx j
-  dsimp [runMacrocycleM504]
+      (arena0 blkIdx j).turns_to_close = 3 ∧ (arena0 blkIdx j).closed = false)
+    (blkIdx : Fin 21) (j : Fin 8) :
+    (runMacrocycleM504 arena0 blkIdx j).closed = true ∧
+    (runMacrocycleM504 arena0 blkIdx j).turns_to_close = 0 := by
+  unfold runMacrocycleM504
   let b20 : Fin 21 := ⟨20, by decide⟩
   let lane7 : Fin 8 := ⟨7, by decide⟩
   let c0 := (arena0 b20 lane7).phase % 2
