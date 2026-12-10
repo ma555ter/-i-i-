@@ -1,0 +1,5 @@
+build/
+.lake/
+*.o
+*.so
+__pycache__/
